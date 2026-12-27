@@ -117,4 +117,39 @@ public class Util {
             );
         }
     }
+
+    /**
+     * Runs the given task on a dedicated thread with a large (8 MB) stack and
+     * returns whatever the task threw.
+     * <p>
+     * The tests may be run with a small stack (for example -Xss512k), on which
+     * even a parse that is correctly bounded by the default maximum nesting
+     * depth can overflow the stack. Running such a parse on a thread with an
+     * explicit stack size keeps the outcome deterministic.
+     * @param task the code to run
+     * @return the Throwable thrown by the task, or null if it completed normally
+     */
+    public static Throwable throwableFromLargeStack(final Runnable task) {
+        final Throwable[] thrown = new Throwable[1];
+        Thread thread = new Thread(null, new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    task.run();
+                } catch (Throwable t) {
+                    thrown[0] = t;
+                }
+            }
+        }, "large-stack", 8L * 1024 * 1024);
+        thread.start();
+        try {
+            thread.join();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            AssertionError error = new AssertionError("Interrupted while waiting for the large-stack thread");
+            error.initCause(e);
+            throw error;
+        }
+        return thrown[0];
+    }
 }
